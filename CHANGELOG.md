@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here.
 
+## [1.36.0](https://github.com/willow-memory/willow-bot/compare/v1.35.0...v1.36.0) (2026-12-04)
+
+
+### Added
+
+* **bridge:** a gitsync trigger names a checkout the profile maps outside the root ([a68ecdd](https://github.com/willow-memory/willow-bot/commit/a68ecdd4eb9cb0a8a71be3dfa9cb5763e7f542fe))
+* **steward:** the tick sees checkouts the operator mapped outside the root ([863ca15](https://github.com/willow-memory/willow-bot/commit/863ca1596ce99381a9a2417edf05dbaecfce33ff))
+* **steward:** the tick sees mapped checkouts, and files one behind with changes ([8509d58](https://github.com/willow-memory/willow-bot/commit/8509d583034adf5df248820db35f4ed5df6a0e94))
+
 ## [1.35.0](https://github.com/willow-memory/willow-bot/compare/v1.34.1...v1.35.0) (2026-11-04)
 
 
