@@ -124,9 +124,17 @@ def checkout(path: Path) -> dict[str, Any]:
 
 
 def checkouts() -> dict[str, Any]:
-    """Every checkout under the clone root, against its origin."""
+    """Every checkout under the clone root, and every one the profile's
+    ``checkouts`` maps to somewhere else (a workshop beside the clone root),
+    each once, against its origin."""
     root = operator_profile.github_root()
-    rows = [checkout(p) for p in _checkout_dirs(root)]
+    dirs = _checkout_dirs(root)
+    seen = {p.resolve() for p in dirs}
+    for p in operator_profile.checkouts().values():
+        if (p / ".git").exists() and p.resolve() not in seen:
+            dirs.append(p)
+            seen.add(p.resolve())
+    rows = [checkout(p) for p in dirs]
     return {"status": "populated" if rows else "empty", "root": str(root), "checkouts": rows}
 
 

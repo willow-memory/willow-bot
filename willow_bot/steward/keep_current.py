@@ -56,7 +56,7 @@ CADENCE = {"behind": 3600, "copies": 86400, "pypi": 86400}
 #: Filings per tick: the steward's MCP calls share one rate (willow-mcp's 60 a
 #: minute per app), so a backlog is filed a few at a time, most urgent first.
 FILE_PER_TICK = 5
-_URGENCY = {"refresh": 0, "restart": 0, "pypi": 1, "install": 2, "copies": 3}
+_URGENCY = {"refresh": 0, "restart": 0, "pypi": 1, "install": 2, "copies": 3, "behind": 3}
 _DOC_SUFFIXES = (".md", ".rst", ".txt")
 _DOC_DIRS = ("docs/", "posts/")
 
@@ -337,13 +337,22 @@ def behind() -> dict[str, Any]:
         if r.get("state") != "behind":
             continue
         if r.get("dirty"):
-            out.append({**r, "pull": "not asked: the checkout has changes"})
+            out.append({**r, "pull": "not asked: the checkout has changes", "changed": _changed(r)})
             continue
         try:
             out.append({**r, "pull": _trigger(r["repo"]) if r.get("repo") else "not asked: no GitHub origin"})
         except Exception as exc:  # noqa: BLE001 — a trigger not written is said, never silent
             out.append({**r, "pull": f"could not ask: {exc}"[:200]})
     return {"status": "populated" if out else "empty", "behind": out}
+
+
+def _changed(row: dict[str, Any], most: int = 8) -> list[str]:
+    """The first of a checkout's changed paths, as ``git status`` says them."""
+    try:
+        said = current._git(Path(row["path"]), "status", "--porcelain")
+    except (OSError, subprocess.SubprocessError, KeyError):
+        return []
+    return [ln[3:] for ln in said.splitlines() if ln.strip()][:most]
 
 
 def findings(sections: dict[str, dict[str, Any]]) -> dict[str, dict[str, str]]:
@@ -426,6 +435,24 @@ def findings(sections: dict[str, dict[str, Any]]) -> dict[str, dict[str, str]]:
                         + "; ".join(f"git clone https://github.com/{owner}/{v}.git <workspace>/{v}" for v in missing)
                         + "."),
         }
+    # A checkout behind its origin with changes of its own is never pulled
+    # (a pull could clash with them), so it stays behind until a person
+    # commits, stashes or drops them: said once, never only in the receipt
+    # (die-namic-games sat 28 behind for days on six rebuilt pages, 2026-12-03).
+    for b in (sections.get("behind") or {}).get("behind", []):
+        if not str(b.get("pull", "")).startswith("not asked: the checkout has changes"):
+            continue
+        name = b.get("repo") or Path(b["path"]).name
+        files = b.get("changed") or []
+        n = b.get("dirty") or len(files)
+        found[f"behind-dirty:{b['path']}"] = {
+            "section": "behind",
+            "title": f"{name} is behind its origin and has {n} changed file{'s' if n != 1 else ''}"[:200],
+            "summary": (f"{b['path']} is {b.get('behind')} commit(s) behind origin's {b.get('default')}, and "
+                        f"the tick pulls only a clean checkout. Changed: {', '.join(files) or 'see git status'}"
+                        f"{' and more' if n > len(files) else ''}. Commit, stash or drop them; the next hourly "
+                        "check asks for the pull."),
+        }
     for v in (sections.get("pypi") or {}).get("venvs", []):
         bad = [p for p in v.get("packages", []) if p.get("kind") in ("vulnerable", "yanked")]
         if not bad:
@@ -494,6 +521,7 @@ def run(*, enable_mcp: bool = False, call=None, app: str = "", now: float | None
     if _due(state, "behind", now):
         sections["behind"] = behind()
         ran["behind"] = now
+        checked.add("behind")
     if _due(state, "copies", now):
         sections["copies"] = current.copies()
         ran["copies"] = now

@@ -312,3 +312,14 @@ def test_the_shipped_registry_names_only_repo_paths_and_known_rules():
         for ref in (rule["copy"], rule["source"]):
             repo, path = ref.split(":", 1)
             assert repo.count("/") == 1 and path and not path.startswith("/")
+
+
+def test_a_checkout_the_profile_maps_elsewhere_is_listed_once(root, tmp_path, monkeypatch):
+    _, clone = _pair(root, "org", "a")
+    away = tmp_path / "workshop"
+    away.mkdir()
+    _, there = _pair(away, "o", "games")
+    monkeypatch.setattr(current.operator_profile, "checkouts",
+                        lambda: {"o/games": there, "org/a": clone, "o/gone": tmp_path / "nowhere"})
+    paths = [r["path"] for r in current.checkouts()["checkouts"]]
+    assert paths == [str(clone), str(there)]

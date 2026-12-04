@@ -176,6 +176,24 @@ def test_local_clone_path_with_layout_reports_org_scan_or_none(tmp_path, monkeyp
     assert fleet_bridge._local_clone_path_with_layout("forge-play/Forge") == (org, "org")
 
 
+def test_a_checkout_the_profile_maps_outside_the_root_is_found_last(tmp_path, monkeypatch):
+    root = tmp_path / "github"
+    root.mkdir()
+    games = tmp_path / "workshop" / "die-namic-games"
+    (games / ".git").mkdir(parents=True)
+    monkeypatch.setattr(fleet_bridge, "_GITHUB_ROOT", root)
+    from willow_bot import operator_profile
+
+    monkeypatch.setattr(operator_profile, "checkouts", lambda: {"Someone/die-namic-games": games})
+    monkeypatch.setattr(fleet_bridge.subprocess, "run",
+                        _fake_git({str(games): "https://github.com/someone/die-namic-games.git"}))
+    assert fleet_bridge._local_clone_path_with_layout("someone/die-namic-games") == (games, "mapped")
+
+    monkeypatch.setattr(fleet_bridge.subprocess, "run",
+                        _fake_git({str(games): "https://github.com/else/where.git"}))
+    assert fleet_bridge._local_clone_path_with_layout("someone/die-namic-games") == (None, None)
+
+
 # ── the unit template renders and says what the loop needs ──────────────────
 
 def test_the_steward_unit_template_carries_the_wiring():
