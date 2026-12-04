@@ -145,6 +145,26 @@ def test_behind_asks_a_pull_only_for_a_clean_checkout(monkeypatch):
     assert [b["pull"] for b in got["behind"]] == ["requested", "not asked: the checkout has changes"]
 
 
+def test_a_checkout_behind_with_changes_is_filed_once_naming_them(monkeypatch):
+    rows = [{"repo": "o/mine", "path": "/w/mine", "state": "behind", "dirty": 2, "behind": 28, "default": "main"},
+            {"repo": "o/clean", "path": "/w/clean", "state": "behind", "dirty": 0, "behind": 1, "default": "main"}]
+    monkeypatch.setattr(kc.current, "checkouts", lambda: {"checkouts": rows})
+    monkeypatch.setattr(kc, "_trigger", lambda repo: "requested")
+    monkeypatch.setattr(kc, "_changed", lambda row: ["ui/a.html", "ui/b.html"])
+
+    found = kc.findings({"behind": kc.behind()})
+
+    assert list(found) == ["behind-dirty:/w/mine"]
+    item = found["behind-dirty:/w/mine"]
+    assert item["title"] == "o/mine is behind its origin and has 2 changed files"
+    assert "28 commit(s) behind origin's main" in item["summary"]
+    assert "ui/a.html, ui/b.html" in item["summary"] and "and more" not in item["summary"]
+
+
+def test_a_pulled_checkout_is_never_filed_as_behind():
+    assert kc.findings({"behind": {"behind": [{"path": "/w/x", "pull": "requested"}]}}) == {}
+
+
 class _Desk:
     """A stand-in for the MCP calls: files, resolves, and can refuse."""
 
