@@ -6,7 +6,8 @@ Push path (replaces blind polling for installed repos):
     → $WILLOW_HOME/upstream_steward/webhook_inbox/<work_id>.json
   push (default branch, local clone exists)
     → $WILLOW_HOME/gitsync/trigger-<owner>-<repo>.flag, a JSON payload
-      {at, repo, clone, layout} — layout is "org", "flat", or "scan",
+      {at, repo, clone, layout} — layout is "org", "flat", "scan", or
+      "mapped" (the operator profile's `checkouts`, outside the root),
       whichever shape of `_local_clone_path_with_layout` found the repo
 
 All events also append to $WILLOW_HOME/willow-bot/event-log.jsonl for audit.
@@ -187,11 +188,22 @@ def _local_clone_path_with_layout(repo_full_name: str) -> tuple[Path | None, str
             return candidate, layout
 
     # Slow path: local folder name differs from remote (e.g. willow → some-user/Willow).
-    if not _GITHUB_ROOT.is_dir():
-        return None, None
-    for child in _GITHUB_ROOT.iterdir():
-        if child.is_dir() and (child / ".git").is_dir() and _matches_origin(child):
-            return child, "scan"
+    if _GITHUB_ROOT.is_dir():
+        for child in _GITHUB_ROOT.iterdir():
+            if child.is_dir() and (child / ".git").is_dir() and _matches_origin(child):
+                return child, "scan"
+
+    # Last: a checkout the operator profile maps outside the root (a
+    # workshop beside it). willow-mcp's sweep pulls it only if the operator
+    # also listed it in its own pull_allowlist.json; this only names it.
+    try:
+        from willow_bot import operator_profile
+
+        mapped = {k.lower(): v for k, v in operator_profile.checkouts().items()}.get(target)
+    except Exception:  # noqa: BLE001 — no profile: nothing mapped
+        mapped = None
+    if mapped is not None and (mapped / ".git").is_dir() and _matches_origin(mapped):
+        return mapped, "mapped"
     return None, None
 
 
